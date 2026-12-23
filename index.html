@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>運賃表示器シミュレーター（PS4完結版）</title>
+<style>
+  :root {
+    --bg: #07090c;
+    --panel: #151922;
+    --border: #cfd6df;
+    --amber: #c79a2b;
+    --amber-dim: #4d3c14;
+    --text: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+  }
+  .wrap {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 10px;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #cbd5e1;
+  }
+  .badge {
+    background: #1e293b;
+    border: 1px solid #475569;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  .fare-board {
+    display: grid;
+    grid-template-columns: 126px 1fr;
+    border: 3px solid var(--border);
+    background: #050608;
+  }
+  .next-stop {
+    background: #3b3f46;
+    border-right: 3px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 6px;
+    text-align: center;
+    min-height: 390px;
+  }
+  .next-stop .lbl { font-size: 22px; font-weight: 800; }
+  .next-stop .station {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-size: 52px;
+    font-weight: 900;
+    color: #f4b41a;
+    letter-spacing: 0.12em;
+    line-height: 1.05;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+  }
+  .cell {
+    border: 1.5px solid #9aa3ae;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 78px;
+    background: #07090c;
+  }
+  .no {
+    font-size: 22px;
+    font-weight: 800;
+    text-align: center;
+    padding-top: 2px;
+    line-height: 1.15;
+  }
+  .prefix {
+    font-size: 10px;
+    margin-right: 2px;
+    opacity: 0.85;
+  }
+  .fare {
+    background: var(--amber-dim);
+    color: #8f7a42;
+    font-size: 22px;
+    font-weight: 900;
+    height: 32px;
+    margin: 0 3px 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .fare.active {
+    background: var(--amber);
+    color: #fff3b8;
+    text-shadow: 0 0 6px rgba(255, 215, 90, 0.55);
+  }
+  .notice {
+    margin-top: 6px;
+    background: #ffffff;
+    color: #dc2626;
+    font-weight: 900;
+    font-size: 20px;
+    padding: 5px 12px;
+    text-align: center;
+  }
+  .controls {
+    margin-top: 10px;
+    background: var(--panel);
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .controls.hidden { display: none; }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  button, select, input, textarea {
+    font-size: 15px;
+    border-radius: 6px;
+    border: 1px solid #64748b;
+    padding: 8px 12px;
+  }
+  button {
+    background: #1e293b;
+    color: #fff;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  button.primary { background: #d97706; color: #0b0d10; border-color: #f59e0b; }
+  button.accent { background: #0284c7; border-color: #38bdf8; }
+  select, input, textarea {
+    background: #0f172a;
+    color: #fff;
+  }
+  .editor {
+    margin-top: 10px;
+    border-top: 1px solid #334155;
+    padding-top: 10px;
+    display: none;
+  }
+  .editor.open { display: block; }
+  .fare-edit-grid {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 4px;
+    margin: 8px 0;
+  }
+  .fare-edit-item {
+    background: #0f172a;
+    border: 1px solid #475569;
+    padding: 4px;
+    font-size: 12px;
+  }
+  .fare-edit-item input {
+    width: 100%;
+    padding: 4px;
+    font-size: 13px;
+    margin-top: 2px;
+  }
+  .overlay-start {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.88);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 99;
+  }
+  .overlay-start.done { display: none; }
+  .start-box {
+    background: #111827;
+    border: 2px solid #f59e0b;
+    border-radius: 12px;
+    padding: 28px;
+    text-align: center;
+    max-width: 520px;
+  }
+  .start-box h2 { margin-top: 0; color: #fbbf24; }
+  .start-box button { font-size: 20px; padding: 14px 28px; }
+</style>
+</head>
+<body>
+
+<div class="overlay-start" id="startOverlay">
+  <div class="start-box">
+    <h2>運賃表示器 起動</h2>
+    <p>PS4の×ボタンまたはクリックで音声を有効化して開始します。</p>
+    <button class="primary" id="startBtn">音声を有効化して起動</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <span class="badge" id="groupBadge">グループ: -</span>
+      <span class="badge" id="lineBadge">路線: -</span>
+      <span class="badge" id="ticketBadge">発番上限: 00〜07</span>
+    </div>
+    <div class="btn-row" style="margin:0;">
+      <button id="toggleControlsBtn">操作バー表示/隠す</button>
+      <button id="fsBtn">全画面</button>
+    </div>
+  </div>
+
+  <div class="fare-board">
+    <div class="next-stop">
+      <div class="lbl">次は</div>
+      <div class="station" id="stationName">呼野</div>
+      <div class="lbl">です</div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+  <div class="notice" id="noticeText">小児半額（但し5円のは数は切り捨て）</div>
+
+  <div class="controls" id="controlsPanel">
+    <div class="btn-row">
+      <select id="groupSelect"></select>
+      <select id="lineSelect"></select>
+      <select id="stationSelect"></select>
+    </div>
+    <div class="btn-row">
+      <button id="prevBtn">← 前の駅</button>
+      <button class="primary" id="nextBtn">次の駅 →</button>
+      <button class="accent" id="issueBtn">整理券 +1（発番）</button>
+      <button id="resetTicketBtn">発番リセット</button>
+      <button id="chimeBtn">チャイム再生</button>
+      <button id="doorBtn">ドア閉メロディ</button>
+      <button id="editorToggleBtn">運賃表・音声編集</button>
+    </div>
+
+    <div class="editor" id="editorPanel">
+      <div class="btn-row">
+        <label>駅名: <input id="editStationName" size="14"></label>
+        <label>注記: <input id="editNotice" size="30"></label>
+        <label>カスタムチャイムURL(任意): <input id="editChimeUrl" placeholder="https://.../chime.mp3" size="24"></label>
+        <button id="saveMetaBtn">反映</button>
+      </div>
+      <div class="btn-row">
+        <button id="stepUpBtn">全運賃 +20円</button>
+        <button id="stepDownBtn">全運賃 -20円</button>
+        <button id="saveStorageBtn">ブラウザ保存</button>
+        <button id="exportJsonBtn">JSON書き出し</button>
+        <button id="importJsonBtn">JSON読み込み</button>
+      </div>
+      <div class="fare-edit-grid" id="fareEditGrid"></div>
+      <textarea id="jsonBox" rows="5" style="width:100%;" placeholder="JSON入出力エリア"></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var STORAGE_KEY = "fare_display_ps4_v1";
+
+  var GROUP_LABELS = {
+    jr_kyushu_non_elec: "JR九州 非電化路線",
+    matsuura: "松浦鉄道",
+    tenryu_hamanako: "天竜浜名湖鉄道",
+    amagi: "甘木鉄道",
+    hisatsu_orange: "肥薩おれんじ鉄道"
+  };
+
+  function makeStations(names, baseFare) {
+    return names.map(function(name, idx) {
+      var fares = [];
+      for (var t = 0; t < 50; t++) {
+        var diff = Math.max(0, idx - Math.floor(t / 2));
+        var val = baseFare + diff * 40;
+        fares.push(t <= Math.min(49, idx + 6) ? val : null);
+      }
+      return { name: name, fares: fares };
+    });
+  }
+
+  var DEFAULT_DATA = {
+    notice: "小児半額（但し5円のは数は切り捨て）",
+    customChimes: {
+      jr_kyushu_non_elec: "",
+      matsuura: "",
+      tenryu_hamanako: "",
+      amagi: "",
+      hisatsu_orange: ""
+    },
+    groups: {
+      jr_kyushu_non_elec: [
+        { id: "kyudai", name: "久大本線", stations: makeStations(["久留米", "善導寺", "うきは", "日田", "豊後森", "由布院", "大分"], 210) },
+        { id: "hisatsu", name: "肥薩線", stations: makeStations(["八代", "坂本", "人吉", "吉松", "栗野", "隼人"], 230) },
+        { id: "nichinan", name: "日南線", stations: makeStations(["南宮崎", "木花", "青島", "油津", "南郷", "志布志"], 210) },
+        { id: "kitto", name: "吉都線", stations: makeStations(["吉松", "えびの上江", "小林", "都城"], 210) },
+        { id: "misumi", name: "三角線", stations: makeStations(["宇土", "住吉", "赤瀬", "三角"], 210) },
+        { id: "ibusuki", name: "指宿枕崎線", stations: makeStations(["鹿児島中央", "喜入", "指宿", "山川", "枕崎"], 210) },
+        { id: "karatsu", name: "唐津線", stations: makeStations(["佐賀", "小城", "多久", "山本", "唐津"], 210) },
+        { id: "chikuhi_non", name: "筑肥線（非電化）", stations: makeStations(["山本", "肥前久保", "伊万里"], 210) },
+        { id: "kashii", name: "香椎線", stations: makeStations(["西戸崎", "香椎", "長者原", "宇美"], 190) },
+        { id: "gotoji", name: "後藤寺線", stations: makeStations(["新飯塚", "下鴨生", "田川後藤寺"], 190) },
+        { id: "hitahikosan", name: "日田彦山線", stations: makeStations(["城野", "石原町", "香春", "添田"], 210) },
+        { id: "hohi_non", name: "豊肥本線（非電化）", stations: makeStations(["肥後大津", "立野", "阿蘇", "宮地", "豊後竹田", "三重町"], 230) }
+      ],
+      matsuura: [
+        { id: "mr_line", name: "西九州線", stations: makeStations(["有田", "伊万里", "平戸口", "佐世保"], 220) }
+      ],
+      tenryu_hamanako: [
+        { id: "th_line", name: "天竜浜名湖線", stations: makeStations(["掛川", "遠江森", "天竜二俣", "気賀", "三ヶ日", "新所原"], 230) }
+      ],
+      amagi: [
+        { id: "amagi_line", name: "甘木線", stations: makeStations(["基山", "立野", "小郡", "松崎", "甘木"], 200) }
+      ],
+      hisatsu_orange: [
+        { id: "orange_line", name: "肥薩おれんじ鉄道線", stations: makeStations(["八代", "日奈久温泉", "佐敷", "水俣", "出水", "阿久根", "川内"], 230) }
+      ]
+    }
+  };
+
+  var state = loadState();
+  var currentGroup = "jr_kyushu_non_elec";
+  var currentLineIdx = 0;
+  var currentStationIdx = 0;
+  var maxIssuedTicket = 7;
+  var audioCtx = null;
+
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.groups) return parsed;
+      }
+    } catch (e) {}
+    return JSON.parse(JSON.stringify(DEFAULT_DATA));
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {}
+  }
+
+  function unlockAudio() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC && !audioCtx) audioCtx = new AC();
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+
+  function playTone(freq, start, dur, type, vol) {
+    if (!audioCtx) return;
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime + start);
+    gain.gain.setValueAtTime(vol || 0.12, audioCtx.currentTime + start);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + start + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(audioCtx.currentTime + start);
+    osc.stop(audioCtx.currentTime + start + dur + 0.02);
+  }
+
+  function playChime(kind) {
+    unlockAudio();
+    var customUrl = state.customChimes && state.customChimes[currentGroup];
+    if (customUrl) {
+      var audio = new Audio(customUrl);
+      audio.play().catch(function() { playSynthChime(currentGroup, kind); });
+      return;
+    }
+    playSynthChime(currentGroup, kind);
+  }
+
+  function playSynthChime(group, kind) {
+    if (kind === "door") {
+      playTone(587.33, 0, 0.16, "triangle", 0.12);
+      playTone(440.00, 0.18, 0.25, "triangle", 0.12);
+      return;
+    }
+    if (group === "jr_kyushu_non_elec") {
+      playTone(659.25, 0, 0.28, "sine", 0.13);
+      playTone(523.25, 0.30, 0.45, "sine", 0.13);
+    } else if (group === "matsuura") {
+      playTone(523.25, 0, 0.18, "triangle", 0.12);
+      playTone(659.25, 0.19, 0.18, "triangle", 0.12);
+      playTone(783.99, 0.38, 0.38, "triangle", 0.12);
+    } else if (group === "tenryu_hamanako") {
+      playTone(587.33, 0, 0.15, "sine", 0.12);
+      playTone(739.99, 0.16, 0.15, "sine", 0.12);
+      playTone(880.00, 0.32, 0.15, "sine", 0.12);
+      playTone(659.25, 0.48, 0.36, "sine", 0.12);
+    } else if (group === "amagi") {
+      playTone(493.88, 0, 0.22, "triangle", 0.12);
+      playTone(739.99, 0.24, 0.42, "triangle", 0.12);
+    } else {
+      playTone(523.25, 0, 0.24, "sine", 0.11);
+      playTone(659.25, 0.12, 0.24, "sine", 0.11);
+      playTone(783.99, 0.24, 0.46, "sine", 0.12);
+    }
+  }
+
+  function getCurrentLine() {
+    var lines = state.groups[currentGroup] || [];
+    return lines[currentLineIdx] || lines[0];
+  }
+
+  function getCurrentStation() {
+    var line = getCurrentLine();
+    if (!line) return { name: "-", fares: [] };
+    return line.stations[currentStationIdx] || line.stations[0];
+  }
+
+  function populateSelects() {
+    var gSel = document.getElementById("groupSelect");
+    var lSel = document.getElementById("lineSelect");
+    var sSel = document.getElementById("stationSelect");
+
+    gSel.innerHTML = "";
+    Object.keys(GROUP_LABELS).forEach(function(key) {
+      var opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = GROUP_LABELS[key];
+      if (key === currentGroup) opt.selected = true;
+      gSel.appendChild(opt);
+    });
+
+    var lines = state.groups[currentGroup] || [];
+    lSel.innerHTML = "";
+    lines.forEach(function(line, idx) {
+      var opt = document.createElement("option");
+      opt.value = idx;
+      opt.textContent = line.name;
+      if (idx === currentLineIdx) opt.selected = true;
+      lSel.appendChild(opt);
+    });
+
+    var line = getCurrentLine();
+    sSel.innerHTML = "";
+    (line ? line.stations : []).forEach(function(st, idx) {
+      var opt = document.createElement("option");
+      opt.value = idx;
+      opt.textContent = (idx + 1) + ": " + st.name;
+      if (idx === currentStationIdx) opt.selected = true;
+      sSel.appendChild(opt);
+    });
+  }
+
+  function render() {
+    populateSelects();
+    var line = getCurrentLine();
+    var st = getCurrentStation();
+
+    document.getElementById("groupBadge").textContent = "グループ: " + GROUP_LABELS[currentGroup];
+    document.getElementById("lineBadge").textContent = "路線: " + (line ? line.name : "-");
+    document.getElementById("ticketBadge").textContent = "発番上限: 00〜" + String(maxIssuedTicket).padStart(2, "0");
+    document.getElementById("stationName").textContent = st.name;
+    document.getElementById("noticeText").textContent = state.notice;
+
+    var grid = document.getElementById("grid");
+    grid.innerHTML = "";
+    for (var i = 0; i < 50; i++) {
+      var fare = st.fares[i];
+      var active = (i <= maxIssuedTicket) && (typeof fare === "number");
+      var cell = document.createElement("div");
+      cell.className = "cell";
+      cell.innerHTML =
+        '<div class="no">' + (i % 10 === 0 ? '<span class="prefix">整理券</span>' : '') + String(i).padStart(2, "0") + '</div>' +
+        '<div class="fare ' + (active ? "active" : "") + '">' + (active ? fare : "") + '</div>';
+      grid.appendChild(cell);
+    }
+
+    renderEditorInputs(st);
+  }
+
+  function renderEditorInputs(st) {
+    document.getElementById("editStationName").value = st.name;
+    document.getElementById("editNotice").value = state.notice;
+    document.getElementById("editChimeUrl").value = (state.customChimes && state.customChimes[currentGroup]) || "";
+
+    var wrap = document.getElementById("fareEditGrid");
+    wrap.innerHTML = "";
+    for (var i = 0; i < 50; i++) {
+      var box = document.createElement("div");
+      box.className = "fare-edit-item";
+      var val = (typeof st.fares[i] === "number") ? st.fares[i] : "";
+      box.innerHTML =
+        '<div>' + String(i).padStart(2, "0") + '</div>' +
+        '<input type="number" step="10" data-idx="' + i + '" value="' + val + '">';
+      wrap.appendChild(box);
+    }
+
+    var inputs = wrap.querySelectorAll("input");
+    for (var k = 0; k < inputs.length; k++) {
+      inputs[k].addEventListener("change", function(e) {
+        var idx = Number(e.target.getAttribute("data-idx"));
+        var v = e.target.value === "" ? null : Number(e.target.value);
+        st.fares[idx] = isNaN(v) ? null : v;
+        render();
+      });
+    }
+  }
+
+  document.getElementById("startBtn").addEventListener("click", function() {
+    unlockAudio();
+    document.getElementById("startOverlay").className = "overlay-start done";
+    playChime("arrival");
+  });
+
+  document.getElementById("groupSelect").addEventListener("change", function(e) {
+    currentGroup = e.target.value;
+    currentLineIdx = 0;
+    currentStationIdx = 0;
+    render();
+    playChime("arrival");
+  });
+
+  document.getElementById("lineSelect").addEventListener("change", function(e) {
+    currentLineIdx = Number(e.target.value);
+    currentStationIdx = 0;
+    render();
+    playChime("arrival");
+  });
+
+  document.getElementById("stationSelect").addEventListener("change", function(e) {
+    currentStationIdx = Number(e.target.value);
+    render();
+    playChime("arrival");
+  });
+
+  document.getElementById("prevBtn").addEventListener("click", function() {
+    var line = getCurrentLine();
+    if (!line) return;
+    currentStationIdx = (currentStationIdx - 1 + line.stations.length) % line.stations.length;
+    render();
+    playChime("arrival");
+  });
+
+  document.getElementById("nextBtn").addEventListener("click", function() {
+    var line = getCurrentLine();
+    if (!line) return;
+    currentStationIdx = (currentStationIdx + 1) % line.stations.length;
+    render();
+    playChime("arrival");
+  });
+
+  document.getElementById("issueBtn").addEventListener("click", function() {
+    if (maxIssuedTicket < 49) maxIssuedTicket++;
+    render();
+    playTone(880, 0, 0.12, "sine", 0.1);
+  });
+
+  document.getElementById("resetTicketBtn").addEventListener("click", function() {
+    maxIssuedTicket = 0;
+    render();
+  });
+
+  document.getElementById("chimeBtn").addEventListener("click", function() { playChime("arrival"); });
+  document.getElementById("doorBtn").addEventListener("click", function() { playChime("door"); });
+
+  document.getElementById("toggleControlsBtn").addEventListener("click", function() {
+    var p = document.getElementById("controlsPanel");
+    p.className = p.className.indexOf("hidden") >= 0 ? "controls" : "controls hidden";
+  });
+
+  document.getElementById("editorToggleBtn").addEventListener("click", function() {
+    var e = document.getElementById("editorPanel");
+    e.className = e.className.indexOf("open") >= 0 ? "editor" : "editor open";
+  });
+
+  document.getElementById("saveMetaBtn").addEventListener("click", function() {
+    var st = getCurrentStation();
+    st.name = document.getElementById("editStationName").value || st.name;
+    state.notice = document.getElementById("editNotice").value;
+    if (!state.customChimes) state.customChimes = {};
+    state.customChimes[currentGroup] = document.getElementById("editChimeUrl").value.trim();
+    render();
+  });
+
+  function shiftFares(delta) {
+    var st = getCurrentStation();
+    for (var i = 0; i < st.fares.length; i++) {
+      if (typeof st.fares[i] === "number") {
+        st.fares[i] = Math.max(0, st.fares[i] + delta);
+      }
+    }
+    render();
+  }
+
+  document.getElementById("stepUpBtn").addEventListener("click", function() { shiftFares(20); });
+  document.getElementById("stepDownBtn").addEventListener("click", function() { shiftFares(-20); });
+  document.getElementById("saveStorageBtn").addEventListener("click", function() {
+    saveState();
+    alert("ブラウザに保存しました。");
+  });
+
+  document.getElementById("exportJsonBtn").addEventListener("click", function() {
+    document.getElementById("jsonBox").value = JSON.stringify(state);
+  });
+
+  document.getElementById("importJsonBtn").addEventListener("click", function() {
+    try {
+      var parsed = JSON.parse(document.getElementById("jsonBox").value);
+      if (parsed && parsed.groups) {
+        state = parsed;
+        saveState();
+        currentLineIdx = 0;
+        currentStationIdx = 0;
+        render();
+        alert("JSONを読み込みました。");
+      }
+    } catch (e) {
+      alert("JSONの形式が正しくありません。");
+    }
+  });
+
+  document.getElementById("fsBtn").addEventListener("click", function() {
+    var el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
